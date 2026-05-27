@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>San Andrés Isla — Smart City</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --teal:   #00E5C0;
+  --cyan:   #00A8CC;
+  --red:    #FF3B3B;
+  --orange: #FF8C42;
+  --amber:  #F5A623;
+  --yellow: #FFD166;
+  --green:  #4ADE80;
+  --text:   #D0E4F0;
+  --muted:  #46667A;
+  --panel:  rgba(4, 10, 18, 0.52);
+  --border: rgba(0,168,204,.1);
+  --font-ui:  'Rajdhani', sans-serif;
+  --font-mono:'Share Tech Mono', monospace;
+}
+
+html, body {
+  height: 100%; width: 100%;
+  color: var(--text);
+  font-family: var(--font-ui);
+  overflow: hidden;
+  background: #04080f;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background: url('bg-island.png') center 28% / cover no-repeat;
+  filter: brightness(0.52) saturate(0.78);
+}
+
+#app { position: relative; z-index: 1; height: 100vh; }
+
+/* ── MAIN GRID ───────────────────────────────────────────── */
+#main {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 278px 1fr 302px;
+  overflow: hidden;
+}
+
+/* ── FLOATING TITLE ──────────────────────────────────────── */
+#map-title {
+  position: absolute;
+  top: 22px; left: 50%; transform: translateX(-50%);
+  text-align: center; z-index: 5; pointer-events: none;
+}
+#map-main-title {
+  font-family: var(--font-ui);
+  font-size: 34px; font-weight: 700;
+  letter-spacing: 8px; color: #fff;
+  text-transform: uppercase;
+  text-shadow: 0 0 40px rgba(0,0,0,.9), 0 2px 6px rgba(0,0,0,.6);
+  white-space: nowrap;
+}
+#map-sub-title {
+  font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 6px;
+  color: rgba(255,255,255,.4); text-transform: uppercase; margin-top: 5px;
+}
+
+/* ── COMMAND LABEL ───────────────────────────────────────── */
+#map-cmd {
+  position: absolute; top: 14px; left: 14px; z-index: 5;
+  font-family: var(--font-mono); font-size: 9px;
+  color: rgba(255,255,255,.28); letter-spacing: 3px; text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* ── SIDE PANELS ─────────────────────────────────────────── */
+.panel {
+  background: var(--panel);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  overflow-y: auto; overflow-x: hidden;
+  padding: 8px 0 32px; display: flex; flex-direction: column; gap: 4px;
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent 100%);
+}
+#left  { border-right: 1px solid var(--border); }
+#right { border-left:  1px solid var(--border); }
+.panel::-webkit-scrollbar { width: 3px; }
+.panel::-webkit-scrollbar-track { background: transparent; }
+.panel::-webkit-scrollbar-thumb { background: rgba(0,168,204,.2); border-radius: 2px; }
+
+/* ── MAP ─────────────────────────────────────────────────── */
+#map { position: relative; overflow: hidden; }
+#map::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0,168,204,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,168,204,.04) 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+
+/* ── CLOCK ───────────────────────────────────────────────── */
+#clock-wrap { position: absolute; top: 18px; right: 18px; text-align: right; z-index: 5; }
+#clock { font-family: var(--font-mono); font-size: 32px; color: #fff; line-height: 1; text-shadow: 0 0 24px rgba(0,168,204,.5), 0 2px 6px rgba(0,0,0,.7); }
+#date-d { font-family: var(--font-mono); font-size: 11px; color: rgba(255,255,255,.45); margin-top: 4px; letter-spacing: 2px; text-transform: uppercase; }
+
+/* ── MAP LEGEND ──────────────────────────────────────────── */
+#map-legend {
+  position: absolute; bottom: 14px; left: 14px; z-index: 5;
+  background: rgba(2,6,14,.78); border: 1px solid rgba(0,168,204,.2);
+  backdrop-filter: blur(10px); border-radius: 4px; padding: 7px 11px;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.leg-item { display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 9px; color: rgba(255,255,255,.5); letter-spacing: .5px; }
+.leg-dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.leg-dot.cam  { background: var(--cyan); box-shadow: 0 0 5px var(--cyan); }
+.leg-dot.alrt { background: #F87171;     box-shadow: 0 0 5px #F87171; }
+
+/* ── HOTSPOTS ────────────────────────────────────────────── */
+.hs { position: absolute; z-index: 2; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%,-50%); cursor: pointer; }
+.hs.cam   { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.hs.cam::before  { content:''; position:absolute; inset:-5px; border-radius:50%; border:1px solid rgba(0,168,204,.4); animation: rpl 2.4s ease-out infinite; }
+.hs.alrt  { background: #F87171; box-shadow: 0 0 12px #F87171; }
+.hs.alrt::before { content:''; position:absolute; inset:-5px; border-radius:50%; border:1px solid rgba(248,113,113,.5); animation: rpl 1.3s ease-out infinite; }
+.hs.alrt::after  { content:''; position:absolute; inset:-11px; border-radius:50%; border:1px solid rgba(248,113,113,.2); animation: rpl 1.3s ease-out .4s infinite; }
+
+/* ══════════════════════════════════════════════════════════
+   SECTION LABEL
+══════════════════════════════════════════════════════════ */
+.sec {
+  margin: 0 6px;
+  padding: 12px 12px 12px;
+  background: rgba(2, 8, 22, 0.32);
+  border: 1px solid rgba(0,168,204,.12);
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.sec-lbl {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1.8px;
+  color: rgba(255,255,255,.8);
+  margin-bottom: 12px;
+}
+.sec-lbl::before {
+  content: '';
+  width: 3px; height: 11px; flex-shrink: 0;
+  background: var(--teal); border-radius: 2px;
+  box-shadow: 0 0 6px var(--teal);
+}
+.sec-lbl .ti { font-size: 13px; opacity: 0.55; flex-shrink: 0; margin-right: -1px; }
+
+.hoy {
+  font-family: var(--font-mono); font-size: 9px;
+  padding: 1px 6px; border-radius: 2px;
+  border: 1px solid rgba(0,168,204,.2);
+  color: var(--cyan); margin-left: auto; cursor: pointer;
+  transition: border-color 150ms, color 150ms, background 150ms;
+}
+.hoy:hover { border-color: var(--teal); color: var(--teal); background: rgba(0,229,192,.06); }
+
+.live-badge { display:flex; align-items:center; gap:4px; font-family:var(--font-mono); font-size:9px; color:var(--green); margin-left:auto; }
+.live-dot   { width:5px; height:5px; border-radius:50%; background:var(--green); box-shadow:0 0 5px var(--green); animation:pip 1.6s ease-in-out infinite; }
+
+.count-badge {
+  font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+  background: rgba(255,59,59,.14); color: var(--red);
+  border: 1px solid rgba(255,59,59,.28);
+  border-radius: 10px; padding: 1px 7px;
+}
+
+/* ══════════════════════════════════════════════════════════
+   CHARTS
+══════════════════════════════════════════════════════════ */
+.chart-box { position:relative; padding-bottom:4px; }
+.chart-box canvas { display:block; width:100% !important; }
+
+/* ══════════════════════════════════════════════════════════
+   CAPTURE CARD (face + vehicle)
+══════════════════════════════════════════════════════════ */
+.cap-row { display:flex; gap:14px; align-items:center; }
+.thumb {
+  border-radius: 4px; flex-shrink: 0;
+  border: 1px solid rgba(0,168,204,.22); overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.thumb img { width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+.thumb.face    { width:56px; height:66px; }
+.thumb.vehicle { width:72px; height:52px; }
+.thumb.live-border { border-color: var(--green); box-shadow: 0 0 8px rgba(74,222,128,.25); animation: live-border 2s ease-in-out infinite; }
+@keyframes live-border {
+  0%,100% { box-shadow: 0 0 6px rgba(74,222,128,.2); }
+  50%      { box-shadow: 0 0 14px rgba(74,222,128,.5); }
+}
+
+.cap-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+.cap-name { font-size:14px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cap-tags { display:flex; gap:4px; flex-wrap:wrap; align-items:center; }
+.tag { font-family:var(--font-mono); font-size:9px; padding:2px 6px; border-radius:2px; letter-spacing:.5px; }
+.tag.type  { background:rgba(0,229,192,.1);  color:var(--teal);  border:1px solid rgba(0,229,192,.18); }
+.tag.plate { background:rgba(0,168,204,.1);  color:var(--cyan);  border:1px solid rgba(0,168,204,.18); }
+.cap-loc { display:flex; align-items:center; gap:4px; font-size:11px; color:var(--muted); }
+.cap-loc .ti { font-size:11px; opacity:.5; flex-shrink:0; }
+.cap-dt  { font-family:var(--font-mono); font-size:10px; color:rgba(70,102,122,.7); }
+
+.conf-badge {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-family: var(--font-mono); font-size: 9px;
+  padding: 1px 5px; border-radius: 2px; letter-spacing: .3px;
+  background: rgba(0,229,192,.07); color: var(--teal);
+  border: 1px solid rgba(0,229,192,.18);
+}
+.conf-badge .ti { font-size: 9px; }
+
+/* ══════════════════════════════════════════════════════════
+   HORIZONTAL BARS
+══════════════════════════════════════════════════════════ */
+.hbar-list { display:flex; flex-direction:column; gap:10px; padding-bottom:2px; }
+.hbar-row  { display:flex; align-items:center; gap:8px; }
+.hbar-lbl  { font-size:12px; font-weight:600; color:var(--text); width:40px; flex-shrink:0; }
+.hbar-track{ flex:1; height:5px; background:rgba(255,255,255,.06); border-radius:3px; overflow:hidden; }
+.hbar-fill { height:100%; border-radius:3px; }
+.hbar-val  { font-family:var(--font-mono); font-size:11px; color:var(--text); width:28px; text-align:right; flex-shrink:0; }
+
+/* ══════════════════════════════════════════════════════════
+   ALARMAS ACTIVAS — simplified rows
+══════════════════════════════════════════════════════════ */
+.al-list { display:flex; flex-direction:column; gap:4px; }
+.al-row {
+  display: grid; grid-template-columns: 68px 1fr auto;
+  align-items: center; gap: 8px;
+  padding: 9px 10px;
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+  transition: background 150ms ease;
+  cursor: pointer;
+}
+.al-row:hover { background: rgba(255,255,255,.03); }
+.al-row.sev-c { border-left-color: var(--red); background: rgba(255,59,59,.03); }
+.al-row.sev-c:hover { background: rgba(255,59,59,.07); }
+.al-row.sev-a { border-left-color: var(--orange); }
+.al-row.sev-a:hover { background: rgba(255,140,66,.04); }
+.al-row.sev-m { border-left-color: rgba(255,255,255,.12); }
+
+.sev { display:flex; align-items:center; gap:4px; }
+.sev .ti { font-size:13px; flex-shrink:0; }
+.sev .ti.c { color: var(--red); }
+.sev .ti.a { color: var(--orange); }
+.sev .ti.m { color: var(--yellow); }
+.sev-txt   { font-family:var(--font-mono); font-size:10px; font-weight:700; }
+.sev-txt.c { color:var(--red); }
+.sev-txt.a { color:var(--orange); }
+.sev-txt.m { color:var(--yellow); }
+.al-loc { display:flex; align-items:center; gap:4px; font-size:11px; color:var(--muted); min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.al-loc .ti { font-size:10px; opacity:.45; flex-shrink:0; }
+.al-time { font-family:var(--font-mono); font-size:9px; color:rgba(70,102,122,.65); white-space:nowrap; }
+
+/* ══════════════════════════════════════════════════════════
+   FACE ALARM & DENSITY ALARM — photo rows
+══════════════════════════════════════════════════════════ */
+.fa-list { display:flex; flex-direction:column; gap:10px; }
+.fa-row  { display:flex; gap:12px; align-items:center; cursor:pointer; padding:4px 6px 4px 0; border-radius:4px; transition:background 150ms; }
+.fa-row:hover { background: rgba(255,255,255,.03); }
+
+.fa-thumb {
+  width: 44px; height: 54px; border-radius: 4px; flex-shrink: 0;
+  border: 1px solid rgba(0,168,204,.22); overflow: hidden; position: relative;
+}
+.fa-thumb img { width:100%; height:100%; object-fit:cover; object-position:center top; }
+.fa-thumb .poi-badge {
+  position: absolute; top: 3px; left: 3px;
+  font-family: var(--font-mono); font-size: 7px; font-weight: 700;
+  padding: 1px 4px; border-radius: 2px;
+  background: rgba(255,59,59,.9); color: #fff; letter-spacing: .4px;
+  white-space: nowrap;
+}
+
+.fa-info { flex:1; min-width:0; }
+.fa-name { font-size:13px; font-weight:700; color:#fff; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.poi-chip {
+  font-family: var(--font-mono); font-size: 8px; font-weight: 700;
+  padding: 1px 5px; border-radius: 2px; letter-spacing: .4px; flex-shrink: 0;
+}
+.poi-chip.c { background: rgba(255,59,59,.88); color:#fff; }
+.poi-chip.o { background: rgba(255,59,59,.88); color:#fff; }
+.poi-chip.g { background: rgba(0,229,192,.2); color: var(--teal); border: 1px solid rgba(0,229,192,.3); }
+
+.fa-loc { display:flex; align-items:center; gap:4px; font-size:10px; color:var(--muted); margin-top:4px; }
+.fa-loc .ti { font-size:10px; opacity:.45; flex-shrink:0; }
+.fa-dt  { font-family:var(--font-mono); font-size:9px; color:rgba(70,102,122,.65); margin-top:3px; }
+
+/* ══════════════════════════════════════════════════════════
+   VEHICLE ALARM
+══════════════════════════════════════════════════════════ */
+.va-list { display:flex; flex-direction:column; gap:4px; }
+.va-row {
+  display:grid; grid-template-columns:56px 1fr auto auto;
+  align-items:center; gap:8px;
+  padding:9px 10px;
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+  transition: background 150ms ease; cursor: pointer;
+}
+.va-row:hover { background: rgba(255,255,255,.03); }
+.va-row.va-c  { border-left-color: var(--red); background: rgba(255,59,59,.03); }
+.va-row.va-c:hover { background: rgba(255,59,59,.07); }
+.va-row.va-a  { border-left-color: var(--orange); }
+.va-row.va-a:hover { background: rgba(255,140,66,.04); }
+.va-row.va-m  { border-left-color: rgba(255,255,255,.12); }
+
+.va-plate { font-family:var(--font-mono); font-size:12px; font-weight:700; color:var(--amber); letter-spacing:1px; }
+.va-desc  { font-size:12px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.va-time  { font-family:var(--font-mono); font-size:9px; color:rgba(70,102,122,.65); }
+.chip     { font-family:var(--font-mono); font-size:9px; font-weight:700; padding:2px 6px; border-radius:2px; white-space:nowrap; }
+.chip.c   { background:rgba(255,59,59,.14);   color:var(--red);    border:1px solid rgba(255,59,59,.28); }
+.chip.a   { background:rgba(255,140,66,.12);  color:var(--orange); border:1px solid rgba(255,140,66,.28); }
+.chip.m   { background:rgba(255,209,102,.1);  color:var(--yellow); border:1px solid rgba(255,209,102,.22); }
+
+/* ══════════════════════════════════════════════════════════
+   DIVIDER
+══════════════════════════════════════════════════════════ */
+.divider { height:1px; background:rgba(0,168,204,.1); margin:4px 0; }
+
+/* ══════════════════════════════════════════════════════════
+   ANIMATIONS
+══════════════════════════════════════════════════════════ */
+@keyframes rpl {
+  0%   { transform:scale(1); opacity:.6; }
+  100% { transform:scale(2.8); opacity:0; }
+}
+@keyframes pip {
+  0%,100% { opacity:1; }
+  50%      { opacity:.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="main">
+
+    <!-- ══════════════════════════════════
+         LEFT PANEL
+    ══════════════════════════════════ -->
+    <div class="panel" id="left">
+
+      <!-- Densidad Personas -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-chart-line"></i>People Density <span class="hoy">Hoy</span></div>
+        <div class="chart-box" style="height:96px">
+          <canvas id="ch-density"></canvas>
+        </div>
+      </div>
+
+<!-- Face Capture LIVE -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-user-scan"></i>Face Capture <span class="live-badge"><div class="live-dot"></div>LIVE</span></div>
+        <div class="cap-row">
+          <div class="thumb face live-border">
+            <img src="https://i.pravatar.cc/120?img=68" alt="Lewis Zhang" />
+          </div>
+          <div class="cap-info">
+            <div class="cap-name">Lewis Zhang</div>
+            <div class="cap-tags">
+              <span class="conf-badge"><i class="ti ti-percentage"></i>97.4</span>
+              <span class="tag type">Vigilado</span>
+            </div>
+            <div class="cap-loc"><i class="ti ti-map-pin"></i>Conversion Center</div>
+            <div class="cap-dt" id="fc-dt">--/-- &nbsp; --:--:--</div>
+          </div>
+        </div>
+      </div>
+
+<!-- Face Capture Trend -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-chart-area"></i>Face Capture Trend <span class="hoy">Hoy</span></div>
+        <div class="chart-box" style="height:88px">
+          <canvas id="ch-face"></canvas>
+        </div>
+      </div>
+
+<!-- Vehículo LIVE -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-car"></i>Vehículos en Tiempo Real <span class="live-badge"><div class="live-dot"></div>LIVE</span></div>
+        <div class="cap-row">
+          <div class="thumb vehicle live-border">
+            <img src="https://images.unsplash.com/photo-1580273916550-e323be2ae537?w=140&h=100&fit=crop&auto=format&q=80" alt="SUV" />
+          </div>
+          <div class="cap-info">
+            <div class="cap-name">Placa A12133</div>
+            <div class="cap-tags">
+              <span class="tag type">SUV</span>
+              <span class="tag plate">A12133</span>
+              <span class="conf-badge"><i class="ti ti-percentage"></i>94.1</span>
+            </div>
+            <div class="cap-loc"><i class="ti ti-map-pin"></i>Conversion Center</div>
+            <div class="cap-dt" id="vc-dt">--/-- &nbsp; --:--:--</div>
+          </div>
+        </div>
+      </div>
+
+<!-- Top 5 Vehicles -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-chart-bar"></i>Top 5 by Number of Vehicles <span class="hoy">Hoy</span></div>
+        <div class="hbar-list">
+          <div class="hbar-row"><div class="hbar-lbl">Other</div><div class="hbar-track"><div class="hbar-fill" style="width:100%;background:var(--muted)"></div></div><div class="hbar-val">375</div></div>
+          <div class="hbar-row"><div class="hbar-lbl">SUV</div>  <div class="hbar-track"><div class="hbar-fill" style="width:76.8%;background:var(--teal)"></div></div><div class="hbar-val">288</div></div>
+          <div class="hbar-row"><div class="hbar-lbl">Car</div>  <div class="hbar-track"><div class="hbar-fill" style="width:49.6%;background:var(--cyan)"></div></div><div class="hbar-val">186</div></div>
+          <div class="hbar-row"><div class="hbar-lbl">Bus</div>  <div class="hbar-track"><div class="hbar-fill" style="width:34.7%;background:var(--amber)"></div></div><div class="hbar-val">130</div></div>
+          <div class="hbar-row"><div class="hbar-lbl">Truck</div><div class="hbar-track"><div class="hbar-fill" style="width:17.6%;background:#4A6A80"></div></div><div class="hbar-val">66</div></div>
+        </div>
+      </div>
+
+<!-- Vehicle Capture Trend -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-trending-up"></i>Vehicle Capture Trend <span class="hoy">Hoy</span></div>
+        <div class="chart-box" style="height:88px">
+          <canvas id="ch-veh"></canvas>
+        </div>
+      </div>
+
+    </div><!-- /left -->
+
+
+    <!-- ══════════════════════════════════
+         CENTER MAP
+    ══════════════════════════════════ -->
+    <div id="map">
+
+      <div id="map-cmd">Centro de comando</div>
+
+      <div id="map-title">
+        <div id="map-main-title">SAN ANDRÉS ISLA</div>
+        <div id="map-sub-title">DASHBOARD</div>
+      </div>
+
+      <div id="clock-wrap">
+        <div id="clock">--:--:--</div>
+        <div id="date-d">-- --- ----</div>
+      </div>
+
+      <div id="map-legend">
+        <div class="leg-item"><div class="leg-dot cam"></div>Cámara (8)</div>
+        <div class="leg-item"><div class="leg-dot alrt"></div>Alerta (3)</div>
+      </div>
+
+      <div class="hs cam"  title="Cámara — Zona Norte"   style="left:51%;top:21%"></div>
+      <div class="hs cam"  title="Cámara — Zona Este"    style="left:65%;top:29%"></div>
+      <div class="hs cam"  title="Cámara — Centro"       style="left:39%;top:44%"></div>
+      <div class="hs cam"  title="Cámara — Puerto"       style="left:57%;top:53%"></div>
+      <div class="hs cam"  title="Cámara — Zona Sur"     style="left:36%;top:61%"></div>
+      <div class="hs cam"  title="Cámara — Aeropuerto"   style="left:62%;top:66%"></div>
+      <div class="hs cam"  title="Cámara — Playa Norte"  style="left:47%;top:74%"></div>
+      <div class="hs cam"  title="Cámara — Acceso Sur"   style="left:33%;top:31%"></div>
+      <div class="hs alrt" title="⚠ Alerta Crítica — Alta densidad"    style="left:55%;top:33%"></div>
+      <div class="hs alrt" title="⚠ Alerta Crítica — Temperatura alta" style="left:44%;top:50%"></div>
+      <div class="hs alrt" title="⚠ Alerta Alta — Placa buscada"       style="left:57%;top:61%"></div>
+    </div>
+
+
+    <!-- ══════════════════════════════════
+         RIGHT PANEL
+    ══════════════════════════════════ -->
+    <div class="panel" id="right">
+
+      <!-- Alarmas Activas (simple) -->
+      <div class="sec">
+        <div class="sec-lbl">
+          <i class="ti ti-bell-ringing"></i>Alarmas Activas
+          <span class="count-badge">2</span>
+          <span class="hoy" style="margin-left:auto">Hoy</span>
+        </div>
+        <div class="al-list">
+          <div class="al-row sev-c">
+            <div class="sev"><i class="ti ti-alert-octagon c"></i><span class="sev-txt c">Crítica</span></div>
+            <div class="al-loc"><i class="ti ti-map-pin"></i>Conv. Center norte</div>
+            <div class="al-time" id="a1t">--:--</div>
+          </div>
+          <div class="al-row sev-c">
+            <div class="sev"><i class="ti ti-alert-octagon c"></i><span class="sev-txt c">Crítica</span></div>
+            <div class="al-loc"><i class="ti ti-map-pin"></i>Conv. Center norte</div>
+            <div class="al-time" id="a2t">--:--</div>
+          </div>
+          <div class="al-row sev-a">
+            <div class="sev"><i class="ti ti-alert-triangle a"></i><span class="sev-txt a">Alta</span></div>
+            <div class="al-loc"><i class="ti ti-map-pin"></i>Conv. Center norte</div>
+            <div class="al-time" id="a3t">--:--</div>
+          </div>
+          <div class="al-row sev-m">
+            <div class="sev"><i class="ti ti-info-circle m"></i><span class="sev-txt m">Media</span></div>
+            <div class="al-loc"><i class="ti ti-map-pin"></i>Conv. Center norte</div>
+            <div class="al-time" id="a4t">--:--</div>
+          </div>
+        </div>
+      </div>
+
+<!-- Face Alarm -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-face-id"></i>Face Alarm</div>
+        <div class="fa-list">
+          <div class="fa-row">
+            <div class="fa-thumb">
+              <img src="https://i.pravatar.cc/120?img=68" alt="Lewis Zhang" />
+              <div class="poi-badge">POI Live 1</div>
+            </div>
+            <div class="fa-info">
+              <div class="fa-name">Lewis Zhang <span class="poi-chip c">POI-1</span></div>
+              <div class="fa-loc"><i class="ti ti-map-pin"></i>Conv. Center north</div>
+              <div class="fa-dt" id="fa1t">--/-- &nbsp; --:--:--</div>
+            </div>
+          </div>
+          <div class="fa-row">
+            <div class="fa-thumb">
+              <img src="https://i.pravatar.cc/120?img=11" alt="Kayson Dong" />
+              <div class="poi-badge o">POI Live 2</div>
+            </div>
+            <div class="fa-info">
+              <div class="fa-name">Kayson Dong <span class="poi-chip o">POI-2</span></div>
+              <div class="fa-loc"><i class="ti ti-map-pin"></i>Marina Boy Sands South</div>
+              <div class="fa-dt" id="fa2t">--/-- &nbsp; --:--:--</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+<!-- People Density Alarm -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-users"></i>People Density Alarm</div>
+        <div class="fa-list">
+          <div class="fa-row">
+            <div class="fa-thumb" style="border-color:rgba(245,166,35,.4)">
+              <img src="https://i.pravatar.cc/120?img=68" alt="Lewis Zhang" />
+              <div class="poi-badge" style="background:rgba(245,166,35,.9)">DENS</div>
+            </div>
+            <div class="fa-info">
+              <div class="fa-name">Lewis Zhang <span class="poi-chip g">+847</span></div>
+              <div class="fa-loc"><i class="ti ti-map-pin"></i>Conversion Center North</div>
+              <div class="fa-dt" id="da1t">--/-- &nbsp; --:--:--</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+<!-- Vehicle Alarm -->
+      <div class="sec">
+        <div class="sec-lbl"><i class="ti ti-car-crash"></i>Vehicle Alarm</div>
+        <div class="va-list">
+          <div class="va-row va-c">
+            <div class="va-plate">A12133</div>
+            <div class="va-desc">Exceso de velocidad</div>
+            <div class="va-time" id="v1t">--:--</div>
+            <div class="chip c">Crítica</div>
+          </div>
+          <div class="va-row va-c">
+            <div class="va-plate">B77891</div>
+            <div class="va-desc">Zona restringida</div>
+            <div class="va-time" id="v2t">--:--</div>
+            <div class="chip c">Crítica</div>
+          </div>
+          <div class="va-row va-a">
+            <div class="va-plate">C33421</div>
+            <div class="va-desc">Sin documento</div>
+            <div class="va-time" id="v3t">--:--</div>
+            <div class="chip a">Alta</div>
+          </div>
+          <div class="va-row va-m">
+            <div class="va-plate">D11222</div>
+            <div class="va-desc">Mant. vencido</div>
+            <div class="va-time" id="v4t">--:--</div>
+            <div class="chip m">Media</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /right -->
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+'use strict';
+
+/* ── CLOCK & DATE ─────────────────────────────────────── */
+const MO = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+function updateClock() {
+  const n = new Date(), p = v => String(v).padStart(2,'0');
+  document.getElementById('clock').textContent = `${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`;
+  document.getElementById('date-d').textContent = `${p(n.getDate())} ${MO[n.getMonth()]} ${n.getFullYear()}`;
+}
+setInterval(updateClock, 1000); updateClock();
+
+/* ── TIMESTAMPS ────────────────────────────────────────── */
+function ts()   { const n=new Date(),p=v=>String(v).padStart(2,'0'); return `${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`; }
+function tsSh() { return ts().slice(0,5); }
+function dtPfx(){ const n=new Date(),p=v=>String(v).padStart(2,'0'); return `${p(n.getMonth()+1)}/${p(n.getDate())}`; }
+function updateTs() {
+  const t=ts(), sh=tsSh(), dt=dtPfx();
+  ['fc-dt','vc-dt'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=`${dt}   ${t}`; });
+  ['fa1t','fa2t','da1t'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=`${dt}   ${t}`; });
+  ['a1t','a2t','a3t','a4t','v1t','v2t','v3t','v4t'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=sh; });
+}
+setInterval(updateTs, 1000); updateTs();
+
+/* ── CHART FACTORY ─────────────────────────────────────── */
+const XL = ['00:00','04:00','08:00','12:00','16:00','20:00','23:00'];
+const TICK = { color:'rgba(70,102,122,.7)', font:{ family:"'Share Tech Mono'", size:8 } };
+
+function areaChart(id, color, data, yMax) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return null;
+  canvas.height = canvas.parentElement.offsetHeight || 90;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0,0,0,canvas.height);
+  g.addColorStop(0, color+'55'); g.addColorStop(1, color+'00');
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: XL,
+      datasets:[{ data, borderColor:color, borderWidth:1.5, fill:true, backgroundColor:g,
+        pointRadius:3, pointBackgroundColor:color, pointBorderColor:'#040a12',
+        pointBorderWidth:1.5, tension:0.42 }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false, animation:false,
+      plugins:{ legend:{display:false}, tooltip:{
+        backgroundColor:'rgba(2,8,18,.92)', borderColor:'rgba(0,168,204,.25)', borderWidth:1,
+        titleColor:'#C8DCE8', bodyColor:color, padding:8,
+        titleFont:{family:"'Share Tech Mono'",size:9}, bodyFont:{family:"'Share Tech Mono'",size:10},
+      }},
+      scales:{
+        x:{ ticks:{...TICK,maxRotation:0}, grid:{color:'rgba(255,255,255,.03)'}, border:{color:'rgba(255,255,255,.06)'} },
+        y:{ min:0, max:yMax||1000, ticks:{...TICK, stepSize:(yMax||1000)/5, callback:v=>v===0?'':v}, grid:{color:'rgba(255,255,255,.04)'}, border:{color:'rgba(255,255,255,.06)'} }
+      }
+    }
+  });
+}
+
+/* ── INIT ─────────────────────────────────────────────── */
+requestAnimationFrame(() => {
+  const densData = [310,460,590,780,640,860,760];
+  const faceData = [180,340,460,700,530,800,660];
+  const vehData  = [220,390,540,730,490,870,710];
+
+  const chD = areaChart('ch-density', '#00E5C0', densData);
+  const chF = areaChart('ch-face',    '#00E5C0', faceData);
+  const chV = areaChart('ch-veh',     '#F5A623', vehData);
+
+  setInterval(() => {
+    [densData, faceData, vehData].forEach(arr => {
+      arr.push(Math.max(100, arr[arr.length-1] + Math.floor(Math.random()*130)-65));
+      arr.shift();
+    });
+    [chD, chF, chV].forEach(ch => ch && ch.update('none'));
+  }, 3000);
+});
+</script>
+</body>
+</html>
